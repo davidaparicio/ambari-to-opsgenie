@@ -58,9 +58,16 @@ func NewForwarder(c *util.Config, health *Health) (*Forwarder, error) {
 }
 
 // Poll reads the Ambari alerts once, and forwards the differences to Opsgenie.
-// Whatever fails is retried by the next call.
+// Whatever fails is retried by the next call. Once ctx is done, the current alert
+// is finished and the others are left: a restart recovers them from Opsgenie.
 func (f *Forwarder) Poll(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
 	items, err := GetAmbariAlert(ctx, f.c)
+	if ctx.Err() != nil {
+		return
+	}
 	f.health.Record(err)
 	if err != nil {
 		f.c.L.WithError(err).Error("Fail to get Alert")
@@ -78,6 +85,9 @@ func (f *Forwarder) Poll(ctx context.Context) {
 
 	reported := make(map[int]bool, len(items))
 	for _, item := range items {
+		if ctx.Err() != nil {
+			return
+		}
 		reported[item.Alert.Id] = true
 		if err := f.forward(ctx, item.Alert); err != nil {
 			f.c.L.WithError(err).WithField("id", item.Alert.Id).Error("Fail to forward Alert")
@@ -85,6 +95,9 @@ func (f *Forwarder) Poll(ctx context.Context) {
 	}
 
 	for id := range f.alerts {
+		if ctx.Err() != nil {
+			return
+		}
 		if reported[id] {
 			continue
 		}

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/davidaparicio/ambari-to-opsgenie/internal"
@@ -20,6 +22,10 @@ const (
 // opsgenieTimeout limits each HTTP request to Opsgenie, the SDK has no limit by default.
 const opsgenieTimeout = 30 * time.Second
 
+// shutdownGrace is the time left to the current poll when stopping. The Opsgenie
+// SDK ignores the context of a request, which may be retried for minutes.
+var shutdownGrace = 10 * time.Second
+
 func main() {
 	c := new(util.Config)
 	if err := util.LoadConfig(c); err != nil {
@@ -29,10 +35,20 @@ func main() {
 
 	c.L.Info(internal.CurrentVersion())
 
-	if err := run(context.Background(), c, client.API_URL_EU); err != nil {
+	if err := runUntilSignal(c, client.API_URL_EU); err != nil {
 		c.L.WithError(err).Error("cannot start, check the config")
 		os.Exit(EXIT_INVALID_CONF)
 	}
+}
+
+// runUntilSignal forwards the alerts until a SIGTERM or a SIGINT (Ctrl+C).
+// A second signal kills the process immediately.
+func runUntilSignal(c *util.Config, opsgenieURL client.ApiUrl) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	context.AfterFunc(ctx, stop) // restores the default behavior of the signals
+
+	return run(ctx, c, opsgenieURL)
 }
 
 // run forwards the alerts until ctx is done. It only returns an error if it can't start.
@@ -78,10 +94,35 @@ func run(ctx context.Context, c *util.Config, opsgenieURL client.ApiUrl) error {
 	for {
 		select {
 		case <-ctx.Done():
-			c.L.Debug("Stopping the Ambari-to-Opsgenie CLI..")
+			c.L.Info("Ambari-to-Opsgenie stopped")
 			return nil
 		case <-ticker.C:
-			forwarder.Poll(ctx)
+			if !pollUntilDone(ctx, forwarder) {
+				c.L.Warnf("Current poll abandoned, still running %s after the stop request", shutdownGrace)
+				return nil
+			}
 		}
+	}
+}
+
+// pollUntilDone waits for the end of a poll, or for shutdownGrace once ctx is done.
+// It returns false if the poll is still running, the Forwarder must not be used then.
+func pollUntilDone(ctx context.Context, forwarder *internal.Forwarder) bool {
+	polled := make(chan struct{})
+	go func() {
+		defer close(polled)
+		forwarder.Poll(ctx)
+	}()
+
+	select {
+	case <-polled:
+		return true
+	case <-ctx.Done():
+	}
+	select {
+	case <-polled:
+		return true
+	case <-time.After(shutdownGrace):
+		return false
 	}
 }
