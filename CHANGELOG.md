@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- CI with GitHub Actions: tests and govulncheck
 - Graceful shutdown on SIGTERM and SIGINT
 
 ### Changed
