@@ -9,85 +9,79 @@ import (
 	"github.com/davidaparicio/ambari-to-opsgenie/util"
 	"github.com/opsgenie/opsgenie-go-sdk-v2/alert"
 	"github.com/opsgenie/opsgenie-go-sdk-v2/client"
+	"github.com/opsgenie/opsgenie-go-sdk-v2/heartbeat"
 )
 
 const (
 	EXIT_NOCONF_FILE = iota + 1
+	EXIT_INVALID_CONF
 )
 
+// opsgenieTimeout limits each HTTP request to Opsgenie, the SDK has no limit by default.
+const opsgenieTimeout = 30 * time.Second
+
 func main() {
-	var err error
-
 	c := new(util.Config)
-	err = util.LoadConfig(c)
-
-	if err != nil {
+	if err := util.LoadConfig(c); err != nil {
 		c.L.WithError(err).Error("cannot load config")
 		os.Exit(EXIT_NOCONF_FILE)
 	}
 
 	c.L.Info(internal.CurrentVersion())
-	c.AmbariOpgenieMapping = make(map[int]string)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	if err := run(context.Background(), c, client.API_URL_EU); err != nil {
+		c.L.WithError(err).Error("cannot start, check the config")
+		os.Exit(EXIT_INVALID_CONF)
+	}
+}
+
+// run forwards the alerts until ctx is done. It only returns an error if it can't start.
+func run(ctx context.Context, c *util.Config, opsgenieURL client.ApiUrl) error {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go internal.SendHearbeat(ctx, c)
 
-	c.AlertClient, err = alert.NewClient(&client.Config{
-		ApiKey:         c.V.GetString("opsgenie.key"),
-		OpsGenieAPIURL: client.API_URL_EU,
-	})
-
+	pollInterval, err := c.Interval("ambari.interval_unencrypted")
 	if err != nil {
-		c.L.WithError(err).Error("Fail to Create Client")
-		return
+		return err
+	}
+	heartbeatInterval, err := c.Interval("opsgenie.heartbeat.interval_unencrypted")
+	if err != nil {
+		return err
 	}
 
-	wait, _ := time.ParseDuration(c.V.GetString("ambari.interval_unencrypted"))
-	ticker := time.NewTicker(wait)
+	// Each client needs its own config, the SDK modifies it
+	opsgenieConfig := func() *client.Config {
+		return &client.Config{
+			ApiKey:         c.V.GetString("opsgenie.key"),
+			OpsGenieAPIURL: opsgenieURL,
+			RequestTimeout: opsgenieTimeout,
+		}
+	}
+	c.AlertClient, err = alert.NewClient(opsgenieConfig())
+	if err != nil {
+		return err
+	}
+	heartbeatClient, err := heartbeat.NewClient(opsgenieConfig())
+	if err != nil {
+		return err
+	}
 
+	health := new(internal.Health)
+	forwarder, err := internal.NewForwarder(c, health)
+	if err != nil {
+		return err
+	}
+	go internal.SendHearbeat(ctx, c, heartbeatClient, heartbeatInterval, health)
+
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			ticker.Stop()
 			c.L.Debug("Stopping the Ambari-to-Opsgenie CLI..")
-			return
+			return nil
 		case <-ticker.C:
-			items, err := internal.GetAmbariAlert(ctx, c)
-
-			if err != nil {
-				c.L.WithError(err).Error("Fail to get Alert")
-				continue //skipping for this time (no error handling/no retry)
-			}
-
-			for _, item := range items {
-				//Check if the alert have been already created in Opsgenie
-				opgenieID := c.AmbariOpgenieMapping[item.Alert.Id]
-
-				if item.Alert.State == "OK" {
-					if opgenieID == "" {
-						//Nothing to do
-						continue
-					} else {
-						//Closing the Opsgenie alert, because it's fixed
-						if err = internal.CloseAlert(ctx, item.Alert, c); err != nil {
-							c.L.WithError(err).Error("Fail to close Alert")
-						}
-					}
-				}
-
-				//item.Alert.State == "CRITICAL" or "WARNING"
-				if opgenieID == "" {
-					if err = internal.CreateAlert(ctx, item.Alert, c); err != nil {
-						c.L.WithError(err).Error("Fail to send Alert")
-					}
-				} else {
-					//Update the Opsgenie alert with a comment
-					if err = internal.CommentAlert(ctx, item.Alert, c); err != nil {
-						c.L.WithError(err).Error("Fail to comment Alert")
-					}
-				}
-			}
+			forwarder.Poll(ctx)
 		}
 	}
 }
