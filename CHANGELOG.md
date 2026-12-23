@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Alerts no longer returned by Ambari (removed or in maintenance) are closed
 - Alerts have an alias and the `ambari` tag, to avoid duplicates and to find them again after a restart
 - Notes are added only when the state or the text changes
+- Upgrade the dependencies with known vulnerabilities, Go 1.26 is now required
+- Migrate from go.mozilla.org/sops/v3 to [github.com/getsops/sops/v3](https://github.com/getsops/sops/issues/1246)
 
 ### Fixed
 - Crash when the status of an Opsgenie request can't be retrieved

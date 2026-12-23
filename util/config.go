@@ -6,10 +6,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/getsops/sops/v3/decrypt"
 	"github.com/opsgenie/opsgenie-go-sdk-v2/alert"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
-	"go.mozilla.org/sops/v3/decrypt"
 )
 
 // A Config specifies the configuration for alerts.
