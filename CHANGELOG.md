@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- The heartbeat stops when Ambari can't be read (two consecutive failures)
+- The Opsgenie priority follows the Ambari state, and `UNKNOWN` alerts are forwarded (P4)
+- Alerts no longer returned by Ambari (removed or in maintenance) are closed
+- Alerts have an alias and the `ambari` tag, to avoid duplicates and to find them again after a restart
+- Notes are added only when the state or the text changes
+
+### Fixed
+- Crash when the status of an Opsgenie request can't be retrieved
+- HTTPS connection to Ambari when the URL has a port
+- No timeout on the Ambari and Opsgenie requests
+- Connection leak at each Ambari poll
+- Crash with a missing or invalid interval, now reported as a config error
+- Useless comment after closing an alert
 
 ## [0.1.0] - 2023-08-11
 ### Changed

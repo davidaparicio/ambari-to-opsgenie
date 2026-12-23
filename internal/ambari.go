@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
+	"time"
 
 	"github.com/davidaparicio/ambari-to-opsgenie/api/types"
 	"github.com/davidaparicio/ambari-to-opsgenie/util"
@@ -18,20 +18,21 @@ const ERROR_STATUS_CODE = 299
 
 var ErrStatusCode = errors.New("HTTP Error")
 
+// ErrNoItems means that the answer is not a list of alerts. It must not be
+// read as "no alert", which would close all the Opsgenie ones.
+var ErrNoItems = errors.New("no items in the Ambari response")
+
+// ambariClient is shared by all the calls, to reuse the connections.
+var ambariClient = &http.Client{
+	Timeout: 30 * time.Second,
+	Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+		IdleConnTimeout: 90 * time.Second,
+	},
+}
+
 // GetAmbariAlert calls the Ambari API to retrieve all alerts of a Hadoop cluster
 func GetAmbariAlert(ctx context.Context, c *util.Config) (alert []types.Item, err error) {
-	url, err := url.Parse(c.V.GetString("ambari.url_unencrypted"))
-	if err != nil {
-		c.L.WithError(err).Error("parsing url")
-		return nil, err
-	}
-
-	client := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{ServerName: url.Host, MinVersion: tls.VersionTLS12},
-		},
-	}
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.V.GetString("ambari.url_unencrypted"), nil)
 	if err != nil {
 		c.L.WithError(err).Error("creating the HTTP NewRequest")
@@ -40,7 +41,7 @@ func GetAmbariAlert(ctx context.Context, c *util.Config) (alert []types.Item, er
 
 	req.SetBasicAuth(c.V.GetString("ambari.username_unencrypted"), c.V.GetString("ambari.password"))
 
-	resp, err := client.Do(req)
+	resp, err := ambariClient.Do(req)
 	if err != nil {
 		c.L.WithError(err).Error("sending the HTTP request")
 		return nil, err
@@ -64,6 +65,10 @@ func GetAmbariAlert(ctx context.Context, c *util.Config) (alert []types.Item, er
 	if err != nil {
 		c.L.WithError(err).Error("unmarshaling the JSON body")
 		return nil, err
+	}
+
+	if responseAlert.Items == nil {
+		return nil, ErrNoItems
 	}
 
 	alert = responseAlert.Items

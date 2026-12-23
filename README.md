@@ -45,6 +45,20 @@ export SOPS_AGE_KEY_FILE="/TOCHANGETO/Your/Path/Of/Your/AGE/Private.key"
 ```
 
 
+Then start the forwarder
+```bash
+go run ./cmd/cli
+```
+
+| Ambari state | Opsgenie |
+|---|---|
+| `CRITICAL` | open alert, P3 |
+| `UNKNOWN` | open alert, P4 (an already open alert keeps its priority) |
+| `WARNING` | open alert, P5 |
+| `OK`, or no longer returned by the configured URL | alert closed |
+
+A note is added when the state or the text changes. After a restart, the open alerts are found again with their `ambari` tag and their alias, so the Opsgenie API key needs the read access. The heartbeat stops after two consecutive failures to read Ambari.
+
 For Mac OS, [xbar](https://github.com/matryer/xbar)+[Blinky](https://getblinky.io/) integrations inside the script ```/scripts/xbar_alert.5m.sh```
 
 or manually with

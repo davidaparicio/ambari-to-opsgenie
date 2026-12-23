@@ -2,7 +2,9 @@ package util
 
 import (
 	"bytes"
+	"fmt"
 	"os"
+	"time"
 
 	"github.com/opsgenie/opsgenie-go-sdk-v2/alert"
 	"github.com/sirupsen/logrus"
@@ -12,10 +14,9 @@ import (
 
 // A Config specifies the configuration for alerts.
 type Config struct {
-	V                    *viper.Viper
-	L                    *logrus.Logger
-	AmbariOpgenieMapping map[int]string
-	AlertClient          *alert.Client
+	V           *viper.Viper
+	L           *logrus.Logger
+	AlertClient *alert.Client
 }
 
 const ageKeyFile = "secrets/age.key"
@@ -60,4 +61,16 @@ func LoadConfig(c *Config) (err error) {
 		c.L.SetLevel(logrus.DebugLevel)
 	}
 	return
+}
+
+// Interval reads a duration, which must be positive.
+func (c *Config) Interval(key string) (time.Duration, error) {
+	interval, err := time.ParseDuration(c.V.GetString(key))
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	if interval <= 0 {
+		return 0, fmt.Errorf("%s: %s is not positive", key, interval)
+	}
+	return interval, nil
 }
