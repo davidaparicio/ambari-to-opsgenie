@@ -190,6 +190,55 @@ func TestStopWithBlockedRequest(t *testing.T) {
 	}
 }
 
+// The current ping is finished before stopping, but not if it is blocked.
+func TestStopDuringPing(t *testing.T) {
+	for _, blocked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("blocked=%v", blocked), func(t *testing.T) {
+			grace := 5 * time.Second
+			if blocked {
+				grace = 50 * time.Millisecond
+			}
+			setShutdownGrace(t, grace)
+			var pings atomic.Int32
+			release := make(chan struct{})
+			opsgenie := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				pings.Add(1)
+				<-release
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"result":"PONG"}`)
+			}))
+			defer opsgenie.Close()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			go func() {
+				done <- run(ctx, testConfig("http://ambari.localhost", "1h", "10ms"), client.ApiUrl(strings.TrimPrefix(opsgenie.URL, "http://")))
+			}()
+			waitFor(t, "a ping", func() bool { return pings.Load() == 1 })
+			cancel()
+
+			if !blocked {
+				select {
+				case <-done:
+					t.Error("stopped without waiting for the ping")
+				case <-time.After(100 * time.Millisecond):
+				}
+				close(release)
+			} else {
+				defer close(release)
+			}
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Error(err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("not stopped")
+			}
+		})
+	}
+}
+
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {

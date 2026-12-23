@@ -22,7 +22,7 @@ const (
 // opsgenieTimeout limits each HTTP request to Opsgenie, the SDK has no limit by default.
 const opsgenieTimeout = 30 * time.Second
 
-// shutdownGrace is the time left to the current poll when stopping. The Opsgenie
+// shutdownGrace is the time left to the current requests when stopping. The Opsgenie
 // SDK ignores the context of a request, which may be retried for minutes.
 var shutdownGrace = 10 * time.Second
 
@@ -56,6 +56,12 @@ func run(ctx context.Context, c *util.Config, opsgenieURL client.ApiUrl) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// graceOver is done shutdownGrace after ctx
+	graceOver, endGrace := context.WithCancel(context.Background())
+	defer endGrace()
+	grace := shutdownGrace
+	context.AfterFunc(ctx, func() { time.AfterFunc(grace, endGrace) })
+
 	pollInterval, err := c.Interval("ambari.interval_unencrypted")
 	if err != nil {
 		return err
@@ -87,42 +93,42 @@ func run(ctx context.Context, c *util.Config, opsgenieURL client.ApiUrl) error {
 	if err != nil {
 		return err
 	}
-	go internal.SendHearbeat(ctx, c, heartbeatClient, heartbeatInterval, health)
+	heartbeatDone := make(chan struct{})
+	go func() {
+		defer close(heartbeatDone)
+		internal.SendHearbeat(ctx, c, heartbeatClient, heartbeatInterval, health)
+	}()
 
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			if !waitUntil(graceOver, heartbeatDone) {
+				c.L.Warnf("Heartbeat abandoned, still running %s after the stop request", grace)
+			}
 			c.L.Info("Ambari-to-Opsgenie stopped")
 			return nil
 		case <-ticker.C:
-			if !pollUntilDone(ctx, forwarder) {
-				c.L.Warnf("Current poll abandoned, still running %s after the stop request", shutdownGrace)
+			polled := make(chan struct{})
+			go func() {
+				defer close(polled)
+				forwarder.Poll(ctx)
+			}()
+			if !waitUntil(graceOver, polled) {
+				c.L.Warnf("Current poll abandoned, still running %s after the stop request", grace)
 				return nil
 			}
 		}
 	}
 }
 
-// pollUntilDone waits for the end of a poll, or for shutdownGrace once ctx is done.
-// It returns false if the poll is still running, the Forwarder must not be used then.
-func pollUntilDone(ctx context.Context, forwarder *internal.Forwarder) bool {
-	polled := make(chan struct{})
-	go func() {
-		defer close(polled)
-		forwarder.Poll(ctx)
-	}()
-
+// waitUntil waits for done. It returns false if deadline is done first.
+func waitUntil(deadline context.Context, done <-chan struct{}) bool {
 	select {
-	case <-polled:
+	case <-done:
 		return true
-	case <-ctx.Done():
-	}
-	select {
-	case <-polled:
-		return true
-	case <-time.After(shutdownGrace):
+	case <-deadline.Done():
 		return false
 	}
 }
