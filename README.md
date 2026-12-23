@@ -59,6 +59,8 @@ go run ./cmd/cli
 
 A note is added when the state or the text changes. After a restart, the open alerts are found again with their `ambari` tag and their alias, so the Opsgenie API key needs the read access. The heartbeat stops after two consecutive failures to read Ambari.
 
+On `SIGTERM` or Ctrl+C, the current alert is finished before stopping, for 10 seconds at most. The open alerts stay open in Opsgenie. A second signal stops immediately.
+
 For Mac OS, [xbar](https://github.com/matryer/xbar)+[Blinky](https://getblinky.io/) integrations inside the script ```/scripts/xbar_alert.5m.sh```
 
 or manually with

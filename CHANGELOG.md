@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Graceful shutdown on SIGTERM and SIGINT
+
 ### Changed
 - The heartbeat stops when Ambari can't be read (two consecutive failures)
 - The Opsgenie priority follows the Ambari state, and `UNKNOWN` alerts are forwarded (P4)

@@ -214,3 +214,26 @@ func TestAliasIsAPathSegment(t *testing.T) {
 		t.Errorf("got ID %d, %v", id, ok)
 	}
 }
+
+func TestStoppedPollDoesNothing(t *testing.T) {
+	e := newEnv(t)
+	e.poll("1 CRITICAL x")
+	calls := len(e.opsgenie.calls)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	// Stopped while reading Ambari: neither a failure, nor alerts to close
+	e.ambari = func(w http.ResponseWriter) {
+		cancel()
+		fmt.Fprint(w, `{"items":[]}`)
+	}
+	for i := 0; i < maxPollFailures; i++ {
+		e.fwd.Poll(ctx)
+	}
+	e.expect("open P3")
+	if len(e.opsgenie.calls) != calls {
+		t.Errorf("unexpected calls: %v", e.opsgenie.calls[calls:])
+	}
+	if !e.health.OK() {
+		t.Error("a stop is not an Ambari failure")
+	}
+}
