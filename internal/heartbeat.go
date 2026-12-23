@@ -44,6 +44,9 @@ func SendHearbeat(ctx context.Context, c *util.Config, client *heartbeat.Client,
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if ctx.Err() != nil {
+				return // both were ready, and select picks one at random
+			}
 			if !health.OK() {
 				c.L.Error("Heartbeat not sent: Ambari alerts can't be read")
 				continue
