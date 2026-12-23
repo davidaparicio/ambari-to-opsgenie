@@ -71,8 +71,8 @@ func TestAlertNoLongerReportedIsClosed(t *testing.T) {
 func TestUnreadableAmbariClosesNothing(t *testing.T) {
 	answers := map[string]func(http.ResponseWriter){
 		"error 500": func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) },
-		"no items":  func(w http.ResponseWriter) { fmt.Fprint(w, `{"message":"starting"}`) },
-		"not JSON":  func(w http.ResponseWriter) { fmt.Fprint(w, `<html>login</html>`) },
+		"no items":  func(w http.ResponseWriter) { _, _ = fmt.Fprint(w, `{"message":"starting"}`) },
+		"not JSON":  func(w http.ResponseWriter) { _, _ = fmt.Fprint(w, `<html>login</html>`) },
 	}
 	for name, answer := range answers {
 		t.Run(name, func(t *testing.T) {
@@ -224,7 +224,7 @@ func TestStoppedPollDoesNothing(t *testing.T) {
 	// Stopped while reading Ambari: neither a failure, nor alerts to close
 	e.ambari = func(w http.ResponseWriter) {
 		cancel()
-		fmt.Fprint(w, `{"items":[]}`)
+		_, _ = fmt.Fprint(w, `{"items":[]}`)
 	}
 	for i := 0; i < maxPollFailures; i++ {
 		e.fwd.Poll(ctx)

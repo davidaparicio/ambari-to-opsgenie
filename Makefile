@@ -11,7 +11,7 @@
 all: compile check-format lint test
 
 # Variables and Settings
-version     ?=  $(shell git name-rev --tags --name-only $(shell git rev-parse HEAD))# 0.0.1
+version     ?=  $(shell git describe --tags --always --dirty)
 target      ?=  ambari-to-opsgenie
 org         ?=  davidaparicio
 authorname  ?=  David Aparicio
@@ -23,25 +23,24 @@ copyright   ?=  Copyright (c) $(year)
 COMMIT      := $(shell git rev-parse HEAD)
 DATE        := $(shell date)## +%Y-%m-%d)
 PKG_LDFLAGS := github.com/davidaparicio/ambari-to-opsgenie/internal
+LDFLAGS     := -s -w \
+	-X '$(PKG_LDFLAGS).Version=$(version)' \
+	-X '$(PKG_LDFLAGS).BuildDate=$(DATE)' \
+	-X '$(PKG_LDFLAGS).GitCommit=$(COMMIT)'
 
+.PHONY: compile
 compile: mod ## Compile for the local architecture ⚙
 	@echo "Compiling..."
-	go build -ldflags "\
-	-s -w \
-	-X '${PKG_LDFLAGS}.Version=$(version)' \
-	-X '${PKG_LDFLAGS}.BuildDate=$(DATE)' \
-	-X '${PKG_LDFLAGS}.Revision=$(COMMIT)'" \
-	-o bin/$(target) .
+	go build -ldflags "$(LDFLAGS)" -o bin/$(target) ./cmd/cli
 
 .PHONY: run
-run: ## Run the server
-	@echo "Running...\n"
-	@go run -ldflags "\
-	-s -w \
-	-X '${PKG_LDFLAGS}.Version=$(version)' \
-	-X '${PKG_LDFLAGS}.BuildDate=$(DATE)' \
-	-X '${PKG_LDFLAGS}.Revision=$(COMMIT)'" \
-	cmd/server/server.go
+run: ## Run the forwarder
+	@echo "Running..."
+	@go run -ldflags "$(LDFLAGS)" ./cmd/cli
+
+.PHONY: mockserver
+mockserver: ## Run the Ambari mockserver on the port 1337
+	@go run ./cmd/mockserver
 
 # -X 'main.Version=$(version)' \
 # -X 'main.AuthorName=$(authorname)' \
@@ -52,15 +51,14 @@ run: ## Run the server
 
 .PHONY: goreleaser
 goreleaser: ## Run goreleaser directly at the pinned version 🛠
-	go run github.com/goreleaser/goreleaser@v1.18.2 $(GORELEASER_FLAGS)
+	go run github.com/goreleaser/goreleaser/v2@v2.20.7 $(GORELEASER_FLAGS)
 
 .PHONY: mod
 mod: ## Go mod things
 	go mod tidy
-	go get -d ./...
 
 .PHONY: install
-install: compile test ## Install the program to /usr/bin 🎉
+install: compile test ## Install the program to /usr/local/bin 🎉
 	@echo "Installing..."
 	sudo cp bin/$(target) /usr/local/bin/$(target)
 
@@ -72,6 +70,7 @@ test: compile ## 🤓 Run go tests
 .PHONY: clean
 clean: ## Clean your artifacts 🧼
 	@echo "Cleaning..."
+	rm -rvf bin/*
 	rm -rvf dist/*
 	rm -rvf release/*
 	rm -rvf pkg/api/
@@ -95,7 +94,7 @@ lint: ## Runs the linter
 
 .PHONY: check-editorconfig
 check-editorconfig: ## Use to check if the codebase follows editorconfig rules
-	@docker run --rm --volume=$(shell PWD):/check mstruebing/editorconfig-checker
+	@docker run --rm --volume=$(CURDIR):/check mstruebing/editorconfig-checker
 
 .PHONY: doc
 doc: ## Launch the offline Go documentation 📚
@@ -111,7 +110,7 @@ fuzz: ## Run fuzzing tests 🌀
 .PHONY: benchmark
 benchmark: ## Run benchmark tests 🚄
 	@echo "Benchmarking..."
-	go test -v -run=^$ -bench . -benchmem -benchtime=10s ./
+	go test -v -run='^$$' -bench . -benchmem -benchtime=10s ./...
 
 .PHONY: sec
 sec: ## Go Security checks code for security issues 🔒

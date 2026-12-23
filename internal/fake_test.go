@@ -59,7 +59,7 @@ func (f *fakeOpsgenie) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	fail := func(code int) {
 		w.WriteHeader(code)
-		fmt.Fprint(w, `{"message":"fake error"}`)
+		_, _ = fmt.Fprint(w, `{"message":"fake error"}`)
 	}
 
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v2/alerts"), "/")
@@ -138,7 +138,7 @@ func (f *fakeOpsgenie) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f.results = append(f.results, result)
 	w.WriteHeader(http.StatusAccepted)
-	fmt.Fprintf(w, `{"result":"ok","requestId":"%d"}`, len(f.results)-1)
+	_, _ = fmt.Fprintf(w, `{"result":"ok","requestId":"%d"}`, len(f.results)-1)
 }
 
 func (f *fakeOpsgenie) count(action string) (n int) {
