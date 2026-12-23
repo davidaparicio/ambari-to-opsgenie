@@ -5,7 +5,7 @@ echo "Build locally without changing the version/tag..."
 echo "currently for 64bits arch / MacOS(Darwin)+Linux.."
 echo "if you need to change it, check .goreleaser.yaml "
 echo "================================================="
-goreleaser release --snapshot --skip-publish --rm-dist
+goreleaser release --snapshot --clean
 
 # Some requirements / operations performed on daparici's MacOS laptop
 # brew install goreleaser/tap/goreleaser

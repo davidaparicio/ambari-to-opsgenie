@@ -68,7 +68,7 @@ func TestJsonHandler(t *testing.T) {
 			jsonHandler(tc.statusExpected, tc.url).ServeHTTP(rec, req)
 
 			res := rec.Result()
-			defer res.Body.Close()
+			defer func() { _ = res.Body.Close() }()
 
 			tc.verify(t, res)
 		})

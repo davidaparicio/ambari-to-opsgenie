@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Connection leak at each Ambari poll
 - Crash with a missing or invalid interval, now reported as a config error
 - Useless comment after closing an alert
+- Broken Makefile targets, GoReleaser config (now v2) and README instructions
 
 ## [0.1.0] - 2023-08-11
 ### Changed

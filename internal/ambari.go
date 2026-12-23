@@ -46,7 +46,7 @@ func GetAmbariAlert(ctx context.Context, c *util.Config) (alert []types.Item, er
 		c.L.WithError(err).Error("sending the HTTP request")
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= ERROR_STATUS_CODE {
 		return nil, httpError(resp.Status)

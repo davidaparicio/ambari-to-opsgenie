@@ -4,6 +4,7 @@
 <img src="assets/img/a2o_logo.jpg" alt="Ambari-to-Opsgenie logo" title="Ambari-to-Opsgenie logo" />
 </p>
 
+[![CI](https://github.com/davidaparicio/ambari-to-opsgenie/actions/workflows/ci.yml/badge.svg)](https://github.com/davidaparicio/ambari-to-opsgenie/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-current-brightgreen.svg)](https://pkg.go.dev/github.com/davidaparicio/ambari-to-opsgenie)
 [![Go Report Card](https://goreportcard.com/badge/davidaparicio/ambari-to-opsgenie)](https://goreportcard.com/report/davidaparicio/ambari-to-opsgenie)
 [![Github](https://img.shields.io/static/v1?label=github&logo=github&color=E24329&message=main&style=flat-square)](https://github.com/davidaparicio/ambari-to-opsgenie)
@@ -23,18 +24,26 @@ Some extensions have been added like [Blinky](https://getblinky.io/) or [xbar](h
 
 ## Installation
 
+You need [Go](https://go.dev/dl/) 1.26 or later, [sops](https://github.com/getsops/sops) and [age](https://github.com/FiloSottile/age). The private key stays in `secrets/`, which is ignored by git.
+
 ```bash
-brew install sops age && mkdir secrets
-age-keygen -o secrets/age.key > secrets/public_age.key 2>&1
+brew install go sops age && mkdir -p secrets
+age-keygen -o secrets/age.key
 ```
 
 ### Configuration
 
-Edit with correct information and generate the new configuration file with
+Copy the example, and edit it with the correct information
 ```bash
-export SOPS_AGE_RECIPIENTS=$(<secrets/public_age.key)
-sops --encrypt --age ${SOPS_AGE_RECIPIENTS} configs/config.yaml > configs/config.enc.yaml
+cp configs/config.yaml.example configs/config.yaml
 ```
+
+Then generate the encrypted configuration file, the only one read by the tool
+```bash
+sops --encrypt --age "$(age-keygen -y secrets/age.key)" configs/config.yaml > configs/config.enc.yaml
+```
+
+Both files are ignored by git. The fields with the `_unencrypted` suffix stay readable, don't put any secret in them.
 
 ## Usage
 
@@ -45,10 +54,17 @@ export SOPS_AGE_KEY_FILE="/TOCHANGETO/Your/Path/Of/Your/AGE/Private.key"
 ```
 
 
-Then start the forwarder
+Then start the forwarder, from the root of the repository
 ```bash
-go run ./cmd/cli
+make run # or go run ./cmd/cli
 ```
+
+or compile it to `bin/ambari-to-opsgenie`
+```bash
+make compile
+```
+
+`make help` lists all the commands.
 
 | Ambari state | Opsgenie |
 |---|---|
@@ -61,31 +77,32 @@ A note is added when the state or the text changes. After a restart, the open al
 
 On `SIGTERM` or Ctrl+C, the current alert is finished before stopping, for 10 seconds at most. The open alerts stay open in Opsgenie. A second signal stops immediately.
 
-For Mac OS, [xbar](https://github.com/matryer/xbar)+[Blinky](https://getblinky.io/) integrations inside the script ```/scripts/xbar_alert.5m.sh```
+For Mac OS, [xbar](https://github.com/matryer/xbar)+[Blinky](https://getblinky.io/) integrations inside the script ```scripts/xbar_alert.5m.sh``` (change the paths in it)
 
 or manually with
 ```bash
-go run cmd/xbar/main.go
+go run ./cmd/xbar
 ```
 
-If needed, you can run a very simple mockserver of Ambari
+If needed, you can run a very simple mockserver of Ambari, also from the root of the repository
 ```bash
-go run cmd/mockserver/main.go
+make mockserver # or go run ./cmd/mockserver
 ```
+
+It answers on `http://localhost:1337/200`, `/200/warning`, `/200/critical`, `/403` and `/500`. Use one of these URLs as `url_unencrypted` in the configuration.
 
 ## Contribute
 
 Works on my machine - and yours ! Spin up pre-configured, standardized dev environments of this repository, by clicking on the button below.
 
-[![Open in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#/https://github.com/davidaparicio/gokvs)
+[![Open in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#/https://github.com/davidaparicio/ambari-to-opsgenie)
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
 
 Please make sure to update tests as appropriate.
 
 ## License
-Licensed under the MIT License, Version 2.0 (the "License"). You may not use this file except in compliance with the License.
-You may obtain a copy of the License [here](https://choosealicense.com/licenses/mit/).
+Licensed under the [MIT License](LICENSE.md).
 
 If needed some help,  there are a ["Licenses 101" by FOSSA](https://fossa.com/blog/open-source-licenses-101-mit-license/), a [Snyk explanation](https://snyk.io/learn/what-is-mit-license/)
 of MIT license and a [French conference talk](https://www.youtube.com/watch?v=8WwTe0vLhgc) by [Jean-Michael Legait](https://twitter.com/jmlegait) about licenses.

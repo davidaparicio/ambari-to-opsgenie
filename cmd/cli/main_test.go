@@ -57,7 +57,7 @@ func TestRunHeartbeat(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		fmt.Fprint(w, `{"items":[]}`)
+		_, _ = fmt.Fprint(w, `{"items":[]}`)
 	}))
 	defer ambari.Close()
 	opsgenie := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +65,7 @@ func TestRunHeartbeat(t *testing.T) {
 		if r.URL.Path == "/v2/heartbeats/hb/ping" {
 			pings.Add(1)
 		}
-		fmt.Fprint(w, `{"result":"PONG","data":[]}`)
+		_, _ = fmt.Fprint(w, `{"result":"PONG","data":[]}`)
 	}))
 	defer opsgenie.Close()
 
@@ -99,7 +99,7 @@ func stopServers(t *testing.T) (c *util.Config, url client.ApiUrl, creations, st
 	t.Helper()
 	creations, statuses, release = new(atomic.Int32), new(atomic.Int32), make(chan struct{})
 	ambari := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"items":[{"Alert":{"id":1,"label":"a","state":"CRITICAL"}},{"Alert":{"id":2,"label":"b","state":"CRITICAL"}}]}`)
+		_, _ = fmt.Fprint(w, `{"items":[{"Alert":{"id":1,"label":"a","state":"CRITICAL"}},{"Alert":{"id":2,"label":"b","state":"CRITICAL"}}]}`)
 	}))
 	t.Cleanup(ambari.Close)
 	opsgenie := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,12 +108,12 @@ func stopServers(t *testing.T) (c *util.Config, url client.ApiUrl, creations, st
 		case r.Method == http.MethodPost:
 			creations.Add(1)
 			<-release
-			fmt.Fprint(w, `{"result":"ok","requestId":"1"}`)
+			_, _ = fmt.Fprint(w, `{"result":"ok","requestId":"1"}`)
 		case r.URL.Path == "/v2/alerts":
-			fmt.Fprint(w, `{"data":[]}`)
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
 		default:
 			statuses.Add(1)
-			fmt.Fprint(w, `{"data":{"isSuccess":true,"alertId":"og-1"}}`)
+			_, _ = fmt.Fprint(w, `{"data":{"isSuccess":true,"alertId":"og-1"}}`)
 		}
 	}))
 	t.Cleanup(opsgenie.Close)
@@ -205,7 +205,7 @@ func TestStopDuringPing(t *testing.T) {
 				pings.Add(1)
 				<-release
 				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprint(w, `{"result":"PONG"}`)
+				_, _ = fmt.Fprint(w, `{"result":"PONG"}`)
 			}))
 			defer opsgenie.Close()
 
